@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+/data/*
+!/data/.gitkeep
+/custom-mihomo/build/
+/custom-mihomo/dist/
+*.apk
+*.dmg
+*.log
+.DS_Store
+
+*.private.*
+/private/

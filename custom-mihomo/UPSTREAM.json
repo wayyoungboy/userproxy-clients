@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/MetaCubeX/mihomo",
+  "tag": "v1.19.26",
+  "archive_sha256": "c8e4a970bdf76aad9987ae42650c47c4ca1670413f557609b43ae8fc47759480",
+  "custom_version": "v1.19.26-jisu.1",
+  "license": "GPL-3.0",
+  "changes": ["VLESS 255 account UID framing", "AnyTLS account UID setting", "Jisu account initialization tool", "protocol and configuration tests"]
+}

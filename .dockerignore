@@ -1,0 +1,15 @@
+**
+!custom-mihomo/
+!custom-mihomo/Dockerfile
+!custom-mihomo/standalone-overlay.py
+!custom-mihomo/source/
+!custom-mihomo/source/cmd/
+!custom-mihomo/source/cmd/jisu-config/
+!custom-mihomo/source/cmd/jisu-config/*.go
+!clients/
+!clients/flclash/
+!clients/flclash/core/
+!clients/flclash/core/Clash.Meta/
+!clients/flclash/core/Clash.Meta/**
+!server/
+!server/*.py

@@ -1,0 +1,42 @@
+services:
+  mihomo:
+    image: userproxy-clients/mihomo:v1.19.34-jisu.2
+    build:
+      context: .
+      dockerfile: custom-mihomo/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn,https://proxy.golang.org,direct}
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    environment:
+      SUBSCRIPTION_URL: ${SUBSCRIPTION_URL:-}
+      PROXY_USERNAME: ${PROXY_USERNAME:-proxy}
+      PROXY_PASSWORD: ${PROXY_PASSWORD:?Run ./setup.sh first}
+      CONTROLLER_SECRET: ${CONTROLLER_SECRET:?Run ./setup.sh first}
+    volumes:
+      - ./data:/config
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${PROXY_PORT:-14869}:${CORE_PROXY_PORT:-14869}"
+      - "${BIND_ADDRESS:-0.0.0.0}:${API_PORT:-14870}:${CORE_API_PORT:-14870}"
+  updater:
+    image: userproxy-clients/mihomo:v1.19.34-jisu.2
+    user: "${LOCAL_UID:-0}:${LOCAL_GID:-0}"
+    entrypoint: ["python3", "/app/manage.py"]
+    command: ["watch"]
+    environment:
+      SUBSCRIPTION_URL: ${SUBSCRIPTION_URL:-}
+    network_mode: "service:mihomo"
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - ./data:/config
+    depends_on:
+      - mihomo
+  metacubexd:
+    image: gzxhwq/metacubexd:latest
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${PANEL_PORT:-14871}:80"
+    depends_on:
+      - mihomo

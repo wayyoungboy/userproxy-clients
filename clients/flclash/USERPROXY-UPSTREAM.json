@@ -1,0 +1,26 @@
+{
+  "flclash": {
+    "repository": "https://github.com/concord-net/FlClash",
+    "commit": "3a209900f81149df978c3daa5052bc05b38975d1",
+    "archive_sha256": "d4aa3effbc8df073bb31e1d4c6bad704a93291d4a58b167afa01b8385c7b57b3"
+  },
+  "vendored_sources": {
+    "core/Clash.Meta": {
+      "repository": "https://github.com/chen08209/Clash.Meta",
+      "commit": "fea29264f541cba170bb8b7dda84697aa1dbcc3b",
+      "archive_sha256": "5c010545b6d6ed9ead926c37246b1413777d34fa90a6ab63cd2e5ba392f1d9eb"
+    },
+    "plugins/prism_ui": {
+      "repository": "https://github.com/chen08209/prism_ui",
+      "commit": "cae9a43572bddb9b20b9350ef7fde3f434a758c7",
+      "archive_sha256": "eb7e7e926dc5b2e98c10b37e3a58ee362492761b9b491d4432d8d25140e8b6bb"
+    }
+  },
+  "changes": [
+    "VLESS version 255 with uint64 uid",
+    "AnyTLS optional uid settings",
+    "wire compatibility tests and FlClash profile field preservation test",
+    "core version label v1.19.34-jisu.1"
+  ],
+  "core_patch": "userproxy-core.patch"
+}
