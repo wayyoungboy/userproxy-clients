@@ -138,11 +138,23 @@ jobs:
           sudo apt-get install -y ninja-build libgtk-3-dev libsecret-1-dev
       - name: Resolve packages
         run: flutter pub get
+      - name: Fetch CA certificates
+        env:
+          CA_BUNDLE: cacert-2026-09-25.pem
+          CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+        run: |
+          bundle=core/Clash.Meta/component/ca/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          if command -v sha256sum >/dev/null 2>&1; then
+            echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+          else
+            echo "$CA_BUNDLE_SHA256  $bundle" | shasum -a 256 -c -
+          fi
       - name: Core and profile checks
         if: matrix.platform == 'linux'
         run: |
           make core-check core-test
-          (cd core/Clash.Meta && go test -p 4 -timeout 120s ./transport/vless ./transport/anytls/... ./adapter/outbound -run 'TestAPKUIDFraming|TestUIDSettingsOnWire|TestJisuVlessVersionValidation')
+          (cd core/Clash.Meta && go test -p 4 -timeout 120s ./adapter/provider/... && go test -p 4 -timeout 120s ./transport/vless ./transport/anytls/... ./adapter/outbound -run 'TestAPKUIDFraming|TestUIDSettingsOnWire|TestJisuVlessVersionValidation')
           flutter analyze --no-fatal-infos
           flutter test test/core/protocol_contract_test.dart test/models
       - name: Intel macOS renderer

@@ -16,6 +16,8 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+const defaultHealthCheckConcurrency = 4
+
 type HealthCheckOption struct {
 	URL      string
 	Interval uint
@@ -43,7 +45,9 @@ type HealthCheck struct {
 
 func (hc *HealthCheck) process() {
 	ticker := time.NewTicker(hc.interval)
-	go hc.check()
+	if !hc.lazy {
+		go hc.check()
+	}
 	for {
 		select {
 		case <-ticker.C:
@@ -117,7 +121,11 @@ func (hc *HealthCheck) auto() bool {
 }
 
 func (hc *HealthCheck) touch() {
-	hc.lastTouch.Store(time.Now())
+	now := time.Now()
+	prev := hc.lastTouch.Swap(now)
+	if hc.lazy && hc.auto() && hc.ctx.Err() == nil && (prev.IsZero() || now.Sub(prev) >= hc.interval) {
+		go hc.check()
+	}
 }
 
 func (hc *HealthCheck) check() {
@@ -129,7 +137,7 @@ func (hc *HealthCheck) check() {
 		id := utils.NewUUIDV4().String()
 		log.Debugln("Start New Health Checking {%s}", id)
 		b := new(errgroup.Group)
-		b.SetLimit(10)
+		b.SetLimit(defaultHealthCheckConcurrency)
 
 		// execute default health check
 		option := &extraOption{filters: nil, expectedStatus: hc.expectedStatus}

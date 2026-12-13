@@ -293,7 +293,7 @@ def build(template, accepted, metadata):
     auto = '♻️自动选择'
     if auto not in by_name:
         group = {'name': auto, 'type': 'url-test', 'url': 'https://cp.cloudflare.com/generate_204',
-                 'interval': 300, 'proxies': names[:]}
+                 'interval': 600, 'tolerance': 50, 'lazy': True, 'proxies': names[:]}
         groups.append(group); by_name[auto] = group
     for label in pools:
         if label not in by_name:
@@ -305,10 +305,18 @@ def build(template, accepted, metadata):
         name = group['name']
         label = '美国' if name == 'US' else name
         if label in pools or label in region_names:
-            group['proxies']=pools.get(label,['REJECT'])[:]
-            group.update(type='url-test',url='https://cp.cloudflare.com/generate_204',interval=300,tolerance=50,lazy=True)
-        elif name in (auto,'新增节点自动选择','PROXY-url-test'):
-            group['proxies']=names[:]
+            group['type'] = 'select'
+            group['proxies'] = pools.get(label, ['REJECT'])[:]
+            for key in ('url', 'interval', 'tolerance', 'lazy'):
+                group.pop(key, None)
+        elif name == auto:
+            group['proxies'] = names[:]
+            group.update(type='url-test', url='https://cp.cloudflare.com/generate_204', interval=600, tolerance=50, lazy=True)
+        elif name in ('新增节点自动选择', 'PROXY-url-test'):
+            group['type'] = 'select'
+            group['proxies'] = [auto] + names[:]
+            for key in ('url', 'interval', 'tolerance', 'lazy'):
+                group.pop(key, None)
         else:
             group['proxies'] = [n for n in group.get('proxies', []) if n in known and n != name]
             if not group['proxies']:

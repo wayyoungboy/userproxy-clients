@@ -112,7 +112,10 @@ class SubscriptionTests(unittest.TestCase):
             self.assertEqual(result['nodes'],2);self.assertFalse(result['filtering']);self.assertEqual(result['excluded'],[])
             subscription=apply.call_args.args[0]
             self.assertEqual(len(subscription['proxies']),2)
-            self.assertTrue(all(g['type']=='url-test' for g in subscription['proxy-groups'] if g['name'] in ['美国','日本','香港']))
+            for region_name in ['美国', '日本', '香港']:
+                g = next(item for item in subscription['proxy-groups'] if item['name'] == region_name)
+                self.assertEqual(g['type'], 'select')
+                self.assertTrue(all(k not in g for k in ('url', 'interval', 'tolerance', 'lazy')))
             self.assertEqual(config_file.read_bytes(),original)
 
     def test_subscription_source_needs_no_account_and_keeps_standard_protocol_fields(self):
@@ -201,6 +204,34 @@ class SubscriptionTests(unittest.TestCase):
                         self.assertEqual(path.read_bytes(),original)
                     self.assertEqual(health.call_count,1)
                     self.assertFalse(updater.pending.exists())
+
+
+    def test_build_limits_url_test_groups_to_single_lazy_auto_group(self):
+        template = config()
+        template['proxy-groups'] = [
+            {'name': 'PROXY', 'type': 'select', 'proxies': ['♻️自动选择', '新增节点自动选择', 'PROXY-url-test', '美国', '香港']},
+            {'name': '♻️自动选择', 'type': 'url-test', 'url': 'http://example.com', 'interval': 300, 'proxies': ['old']},
+            {'name': '新增节点自动选择', 'type': 'url-test', 'url': 'http://example.com', 'interval': 300, 'proxies': ['old']},
+            {'name': 'PROXY-url-test', 'type': 'url-test', 'url': 'http://example.com', 'interval': 300, 'proxies': ['old']},
+            {'name': '美国', 'type': 'url-test', 'url': 'http://example.com', 'interval': 300, 'tolerance': 50, 'lazy': True, 'proxies': ['old']},
+            {'name': '香港', 'type': 'select', 'proxies': ['old']},
+        ]
+        nodes = p.normalize([node(), node(name='日本-A01', nation='jp')])
+        out = p.build(template, nodes, {nodes[0]['name']: '美国', nodes[1]['name']: '日本'})
+        groups = {g['name']: g for g in out['proxy-groups']}
+        url_test_groups = [g for g in out['proxy-groups'] if g['type'] == 'url-test']
+        self.assertEqual([g['name'] for g in url_test_groups], ['♻️自动选择'])
+        auto = groups['♻️自动选择']
+        self.assertTrue(auto['lazy'])
+        self.assertEqual(auto['interval'], 600)
+        self.assertEqual(auto['proxies'], [n['name'] for n in nodes])
+        for name in ('新增节点自动选择', 'PROXY-url-test'):
+            self.assertEqual(groups[name]['type'], 'select')
+            self.assertEqual(groups[name]['proxies'], ['♻️自动选择'] + [n['name'] for n in nodes])
+            self.assertTrue(all(k not in groups[name] for k in ('url', 'interval', 'tolerance', 'lazy')))
+        for name in ('美国', '日本', '香港'):
+            self.assertEqual(groups[name]['type'], 'select')
+            self.assertTrue(all(k not in groups[name] for k in ('url', 'interval', 'tolerance', 'lazy')))
 
 
 if __name__ == '__main__': unittest.main()

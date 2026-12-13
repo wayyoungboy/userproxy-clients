@@ -103,7 +103,7 @@ const coreConnectionWaitDuration = Duration(seconds: 10);
 
 /// Keep at or below the Core's delay-test concurrency (`delayTestConcurrency`
 /// in core/delay.go).
-const maxConcurrentDelayTests = 32;
+const maxConcurrentDelayTests = 4;
 const maxConcurrentImports = 4;
 const maxConcurrentIconLoads = 8;
 

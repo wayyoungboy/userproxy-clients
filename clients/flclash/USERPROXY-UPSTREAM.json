@@ -20,7 +20,8 @@
     "VLESS version 255 with uint64 uid",
     "AnyTLS optional uid settings",
     "wire compatibility tests and FlClash profile field preservation test",
-    "core version label v1.19.34-jisu.1"
+    "core version label v1.19.34-jisu.1",
+    "lazy HealthCheck startup deferral on touch and concurrency cap"
   ],
   "core_patch": "userproxy-core.patch"
 }
