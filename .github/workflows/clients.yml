@@ -270,7 +270,7 @@ jobs:
           PYTHON
       - name: Create or update GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           PRERELEASE: ${{ inputs.prerelease }}
           EXISTING_RUN_ID: ${{ inputs.existing_run_id }}
@@ -304,31 +304,13 @@ jobs:
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* -R "$GITHUB_REPOSITORY" --clobber
           else
-            flags=(--target "$TARGET_SHA" --title "$TITLE" --notes-file release-notes.md)
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              flags=(--verify-tag --title "$TITLE" --notes-file release-notes.md)
+            else
+              flags=(--target "$TARGET_SHA" --title "$TITLE" --notes-file release-notes.md)
+            fi
             if [ "$PRERELEASE" = "true" ]; then
               flags+=(--prerelease)
             fi
-            if ! gh release create "$TAG" release-assets/* -R "$GITHUB_REPOSITORY" "${flags[@]}"; then
-              export TAG TARGET_SHA TITLE
-              python3 - <<'DIAG'
-          import json, os, urllib.error, urllib.request
-          repo = os.environ["GITHUB_REPOSITORY"]
-          req = urllib.request.Request(
-              f"https://api.github.com/repos/{repo}/releases",
-              data=json.dumps({"tag_name": os.environ["TAG"], "target_commitish": os.environ["TARGET_SHA"], "name": os.environ["TITLE"], "prerelease": True}).encode(),
-              headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json", "User-Agent": "ci-diag"},
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(req, timeout=15) as resp:
-                  print("DIAG POST status:", resp.status)
-          except urllib.error.HTTPError as e:
-              print("DIAG POST status:", e.code)
-              for k in ("X-Accepted-GitHub-Permissions", "X-OAuth-Scopes", "X-GitHub-Request-Id"):
-                  if k in e.headers:
-                      print(f"DIAG header {k}: {e.headers[k]}")
-              print("DIAG body:", e.read().decode("utf-8", "replace"))
-          DIAG
-              exit 1
-            fi
+            gh release create "$TAG" release-assets/* -R "$GITHUB_REPOSITORY" "${flags[@]}"
           fi
