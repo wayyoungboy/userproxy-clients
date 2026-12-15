@@ -13,13 +13,29 @@ on:
         type: choice
         default: all
         options: [all, windows, linux, macos, android]
+      publish_release:
+        description: Publish built artifacts to GitHub Release
+        type: boolean
+        default: false
+      release_tag:
+        description: Release tag (default clients-YYYY.MM.DD)
+        type: string
+        default: ''
+      prerelease:
+        description: Mark GitHub Release as pre-release
+        type: boolean
+        default: true
+      existing_run_id:
+        description: Optional completed Build clients run ID to publish without rebuilding
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   mihomo:
-    if: inputs.client != 'flclash'
+    if: inputs.existing_run_id == '' && inputs.client != 'flclash'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -60,7 +76,7 @@ jobs:
           if-no-files-found: error
 
   flclash-plan:
-    if: inputs.client != 'mihomo'
+    if: inputs.existing_run_id == '' && inputs.client != 'mihomo'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -85,7 +101,7 @@ jobs:
           PYTHON
 
   flclash:
-    if: inputs.client != 'mihomo'
+    if: inputs.existing_run_id == '' && inputs.client != 'mihomo'
     needs: flclash-plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -169,3 +185,125 @@ jobs:
           name: flclash-${{ matrix.platform }}-${{ matrix.arch == 'arm64,armv7,amd64,universal' && 'all' || matrix.arch }}
           path: clients/flclash/dist/
           if-no-files-found: error
+
+  release:
+    needs: [mihomo, flclash]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    if: >-
+      always() &&
+      inputs.publish_release &&
+      (needs.mihomo.result == 'success' || needs.mihomo.result == 'skipped') &&
+      (needs.flclash.result == 'success' || needs.flclash.result == 'skipped') &&
+      (inputs.existing_run_id != '' || needs.mihomo.result == 'success' || needs.flclash.result == 'success')
+    steps:
+      - name: Download current run artifacts
+        if: inputs.existing_run_id == ''
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+      - name: Download existing run artifacts
+        if: inputs.existing_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.existing_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-artifacts
+      - name: Stage standalone release assets
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib
+          import shutil
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          artifacts = Path("release-artifacts")
+          assets = Path("release-assets")
+          assets.mkdir(parents=True, exist_ok=True)
+          seen = set()
+
+          def ensure_unique(name: str) -> Path:
+              if name in seen:
+                  raise SystemExit(f"duplicate asset filename: {name}")
+              seen.add(name)
+              return assets / name
+
+          for entry in sorted(artifacts.iterdir()):
+              if not entry.is_dir():
+                  continue
+              if entry.name.startswith("flclash-"):
+                  for item in sorted(entry.iterdir()):
+                      if not item.is_file():
+                          continue
+                      if item.name == "manifest.json" or item.name.endswith("-SHA256SUMS"):
+                          continue
+                      shutil.copy2(item, ensure_unique(item.name))
+              elif entry.name.startswith("mihomo-"):
+                  files = [p for p in sorted(entry.iterdir()) if p.is_file()]
+                  if not files:
+                      continue
+                  if "windows" in entry.name:
+                      out_path = ensure_unique(f"{entry.name}.zip")
+                      with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                          for f in files:
+                              zf.write(f, arcname=f.name)
+                  else:
+                      out_path = ensure_unique(f"{entry.name}.tar.gz")
+                      with tarfile.open(out_path, "w:gz") as tf:
+                          for f in files:
+                              tf.add(f, arcname=f.name)
+
+          staged = sorted(p for p in assets.iterdir() if p.is_file())
+          assert staged, "no release assets staged"
+          sums = []
+          for p in staged:
+              digest = hashlib.sha256(p.read_bytes()).hexdigest()
+              sums.append(f"{digest}  {p.name}")
+          (assets / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+          print("Staged assets:", [p.name for p in sorted(assets.iterdir())])
+          PYTHON
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          EXISTING_RUN_ID: ${{ inputs.existing_run_id }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          TAG="${RELEASE_TAG:-clients-$(TZ=Asia/Shanghai date +%Y.%m.%d)}"
+          VER="${TAG#clients-}"
+          TITLE_DATE="${VER//./-}"
+          TITLE="UserProxy 定制客户端 ${TITLE_DATE}"
+          if [ -n "$EXISTING_RUN_ID" ]; then
+            RUN_ID="$EXISTING_RUN_ID"
+            TARGET_SHA="$(gh run view "$EXISTING_RUN_ID" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)"
+          else
+            RUN_ID="$CURRENT_RUN_ID"
+            TARGET_SHA="$CURRENT_SHA"
+          fi
+          SHORT_SHA="${TARGET_SHA:0:7}"
+          {
+            echo "UserProxy 定制客户端（基于提交 \`${SHORT_SHA}\`，由 GitHub Actions Run \`${RUN_ID}\` 构建），支持 VLESS 255 / AnyTLS UID，并保留常规协议。"
+            echo ""
+            echo "### 本次包含的安装包（独立文件，APK 未合并打包为 zip）"
+            for f in release-assets/*; do
+              echo "- \`$(basename "$f")\`"
+            done
+            echo ""
+            echo "下载后请核对 \`SHA256SUMS\`。安装包不包含用户账号或订阅配置，需要使用自己的账号或订阅。"
+          } > release-notes.md
+
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* -R "$GITHUB_REPOSITORY" --clobber
+          else
+            flags=(--target "$TARGET_SHA" --title "$TITLE" --notes-file release-notes.md)
+            if [ "$PRERELEASE" = "true" ]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$TAG" release-assets/* -R "$GITHUB_REPOSITORY" "${flags[@]}"
+          fi
